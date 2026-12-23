@@ -80,7 +80,6 @@ void *server_tun_thread(void *arg) {
 
         uint32_t dst_ip = proto_get_dst_ip(pkt_buf, (uint16_t)n);
 
-        uint32_t broadcast_ip = htonl(TUND_SUBNET | ~TUND_NETMASK);
         int msg_len = proto_build_data(msg_buf, pkt_buf, (uint16_t)n);
         server_peer_snapshot_t peers[TUND_MAX_PEERS];
         server_peer_snapshot_t dst_peer;
@@ -89,7 +88,7 @@ void *server_tun_thread(void *arg) {
         bool send_unicast = false;
 
         pthread_mutex_lock(&srv->peers_lock);
-        if (dst_ip == broadcast_ip) {
+        if (proto_is_group_ip(dst_ip)) {
             peer_count = server_snapshot_broadcast_locked(srv, peers, TUND_MAX_PEERS, -1);
             send_broadcast = true;
         } else {

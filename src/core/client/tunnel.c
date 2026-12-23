@@ -27,8 +27,7 @@ static void *client_tun_thread(void *arg) {
             LOG_WARN("Failed to send TUN data to server");
         } else {
             uint32_t dst_ip = proto_get_dst_ip(pkt_buf, (uint16_t)n);
-            uint32_t broadcast_ip = htonl(TUND_SUBNET | ~TUND_NETMASK);
-            if (dst_ip == broadcast_ip)
+            if (proto_is_group_ip(dst_ip))
                 client_add_broadcast_traffic(cli, (uint64_t)n);
             else
                 client_add_peer_traffic(cli, dst_ip, 0, (uint64_t)n);

@@ -63,10 +63,9 @@ static void test_server_destination_writes_tun(void) {
     test_destroy_server(&srv);
 }
 
-static void test_broadcast_forwarding(void) {
+static void test_broadcast_forwarding(uint32_t broadcast_ip) {
     server_t srv = {0};
     uint8_t pkt[20];
-    uint32_t broadcast_ip = htonl(TUND_SUBNET | ~TUND_NETMASK);
 
     test_init_server(&srv);
     setup_server(&srv);
@@ -154,7 +153,9 @@ static void test_unregistered_and_short_packets_drop(void) {
 int main(void) {
     test_unicast_forwarding();
     test_server_destination_writes_tun();
-    test_broadcast_forwarding();
+    test_broadcast_forwarding(htonl(TUND_SUBNET | ~TUND_NETMASK));
+    test_broadcast_forwarding(0xFFFFFFFFU);
+    test_broadcast_forwarding(htonl(0xEFFFFFFAU));
     test_unknown_destination_drops_after_accounting();
     test_spoofed_source_drops_without_accounting();
     test_unregistered_and_short_packets_drop();

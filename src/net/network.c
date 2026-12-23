@@ -21,6 +21,10 @@ static int ensure_winsock(void) {
 #endif
 
 socket_t net_create_socket(uint16_t bind_port) {
+    return net_create_bound_socket(htonl(INADDR_ANY), bind_port, true);
+}
+
+socket_t net_create_bound_socket(uint32_t bind_ip, uint16_t bind_port, bool reuse) {
     if (ensure_winsock() < 0) return (socket_t)-1;
 
     socket_t sockfd;
@@ -34,11 +38,19 @@ socket_t net_create_socket(uint16_t bind_port) {
         return (socket_t)-1;
     }
 
-    setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, (const char *)&optval, sizeof(optval));
+    if (reuse) setsockopt(sockfd, SOL_SOCKET, SO_REUSEADDR, (const char *)&optval, sizeof(optval));
+
+#ifdef _WIN32
+    /* Otherwise a PC that is not listening makes the next recvfrom() fail. */
+    BOOL report_unreachable = FALSE;
+    DWORD ignored = 0;
+    WSAIoctl(sockfd, _WSAIOW(IOC_VENDOR, 12) /* SIO_UDP_CONNRESET */, &report_unreachable,
+             sizeof(report_unreachable), NULL, 0, &ignored, NULL, NULL);
+#endif
 
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_addr.s_addr = bind_ip;
     addr.sin_port = htons(bind_port);
 
     if (bind(sockfd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {

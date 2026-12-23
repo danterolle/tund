@@ -450,7 +450,33 @@ uint32_t proto_get_src_ip(const uint8_t *ip_pkt, uint16_t len) {
     return src;
 }
 
-int proto_validate_ipv4_packet(const uint8_t *ip_pkt, uint16_t len) {
+bool proto_is_group_ip_in_subnet(uint32_t ip, uint32_t subnet, uint32_t netmask) {
+    uint32_t host = ntohl(ip);
+    return host == (subnet | ~netmask) || host == 0xFFFFFFFFU || (host >> 28) == 0xE;
+}
+
+bool proto_is_group_ip(uint32_t ip) {
+    return proto_is_group_ip_in_subnet(ip, TUND_SUBNET, TUND_NETMASK);
+}
+
+/*
+ * Tailscale probes every local address of its peers, including TunD's. If a probe got through,
+ * Tailscale could route itself over TunD while TunD runs over Tailscale. Dropping its discovery
+ * messages means it never selects that path.
+ */
+static bool is_tailscale_discovery(const uint8_t *ip_pkt, uint16_t len, uint8_t ihl) {
+    static const uint8_t magic[] = {0x54, 0x53, 0xF0, 0x9F, 0x92, 0xAC};
+    const uint8_t udp_proto = 17;
+    const uint8_t udp_hdr_size = 8;
+
+    if (ip_pkt[9] != udp_proto) return false;
+    if ((proto_read_u16_be(ip_pkt + 6) & 0x1FFF) != 0) return false; /* not the first fragment */
+    if (len < ihl + udp_hdr_size + sizeof(magic)) return false;
+    return memcmp(ip_pkt + ihl + udp_hdr_size, magic, sizeof(magic)) == 0;
+}
+
+int proto_validate_ipv4_in_subnet(const uint8_t *ip_pkt, uint16_t len, uint32_t subnet,
+                                  uint32_t netmask) {
     if (len < 20) return TUND_IPV4_TOO_SHORT;
     if ((ip_pkt[0] >> 4) != 4) return TUND_IPV4_BAD_VERSION;
 
@@ -465,13 +491,18 @@ int proto_validate_ipv4_packet(const uint8_t *ip_pkt, uint16_t len) {
 
     uint32_t src = ntohl(proto_get_src_ip(ip_pkt, len));
     uint32_t dst = ntohl(proto_get_dst_ip(ip_pkt, len));
-    uint32_t broadcast = TUND_SUBNET | ~TUND_NETMASK;
-    if ((src & TUND_NETMASK) != TUND_SUBNET || src == TUND_SUBNET || src == broadcast)
-        return TUND_IPV4_BAD_SRC;
-    if (dst == TUND_SUBNET) return TUND_IPV4_BAD_DST;
-    if (dst != broadcast && (dst & TUND_NETMASK) != TUND_SUBNET) return TUND_IPV4_BAD_DST;
+    uint32_t broadcast = subnet | ~netmask;
+    if ((src & netmask) != subnet || src == subnet || src == broadcast) return TUND_IPV4_BAD_SRC;
+    if (dst == subnet) return TUND_IPV4_BAD_DST;
+    if (!proto_is_group_ip_in_subnet(htonl(dst), subnet, netmask) && (dst & netmask) != subnet)
+        return TUND_IPV4_BAD_DST;
+    if (is_tailscale_discovery(ip_pkt, len, ihl)) return TUND_IPV4_VPN_LOOP;
 
     return TUND_IPV4_OK;
+}
+
+int proto_validate_ipv4_packet(const uint8_t *ip_pkt, uint16_t len) {
+    return proto_validate_ipv4_in_subnet(ip_pkt, len, TUND_SUBNET, TUND_NETMASK);
 }
 
 const char *proto_ipv4_validation_error(int code) {
@@ -492,6 +523,8 @@ const char *proto_ipv4_validation_error(int code) {
         return "source outside TunD subnet";
     case TUND_IPV4_BAD_DST:
         return "destination outside TunD subnet";
+    case TUND_IPV4_VPN_LOOP:
+        return "Tailscale discovery (would loop)";
     default:
         return "invalid IPv4 packet";
     }

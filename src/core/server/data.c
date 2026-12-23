@@ -47,8 +47,7 @@ void server_handle_data(server_t *srv, const uint8_t *payload, uint16_t plen,
         return;
     }
 
-    uint32_t broadcast_ip = htonl(TUND_SUBNET | ~TUND_NETMASK);
-    if (dst_ip == broadcast_ip) {
+    if (proto_is_group_ip(dst_ip)) {
         broadcast_count =
             server_snapshot_broadcast_locked(srv, broadcast_peers, TUND_MAX_PEERS, sender_idx);
         send_broadcast = true;

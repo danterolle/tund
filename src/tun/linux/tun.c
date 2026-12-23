@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <net/if.h>
+#include <net/route.h>
 #include <linux/if_tun.h>
 
 int tun_open(tun_device_t *dev) {
@@ -48,6 +49,25 @@ void tun_close(tun_device_t *dev) {
         close(dev->fd);
         dev->fd = -1;
     }
+}
+
+/* Without these, discovery packets follow the default route and never reach TunD. */
+static void add_group_route(int sock, tun_device_t *dev, uint32_t dest, uint32_t netmask) {
+    struct rtentry route;
+    memset(&route, 0, sizeof(route));
+
+    struct sockaddr_in *dst = (struct sockaddr_in *)&route.rt_dst;
+    dst->sin_family = AF_INET;
+    dst->sin_addr.s_addr = htonl(dest);
+    struct sockaddr_in *mask = (struct sockaddr_in *)&route.rt_genmask;
+    mask->sin_family = AF_INET;
+    mask->sin_addr.s_addr = htonl(netmask);
+    route.rt_flags = RTF_UP;
+    route.rt_dev = dev->ifname;
+
+    if (ioctl(sock, SIOCADDRT, &route) < 0)
+        LOG_WARN("Cannot add a discovery route on %s: %s. Some games may not find each other.",
+                 dev->ifname, strerror(errno));
 }
 
 int tun_set_ip(tun_device_t *dev, uint32_t ip, uint32_t netmask) {
@@ -94,6 +114,9 @@ int tun_set_ip(tun_device_t *dev, uint32_t ip, uint32_t netmask) {
         close(sock);
         return -1;
     }
+
+    add_group_route(sock, dev, 0xFFFFFFFFU, 0xFFFFFFFFU); /* 255.255.255.255 */
+    add_group_route(sock, dev, 0xE0000000U, 0xF0000000U); /* 224.0.0.0/4 multicast */
 
     close(sock);
 

@@ -167,7 +167,16 @@ static void test_help_exits_ok(void) {
     CHECK(parse_quiet(ARG_COUNT(argv), argv, &cfg) == CLI_EXIT_OK);
 }
 
+static void test_no_arguments_selects_auto_mode(void) {
+    config_t cfg;
+    char *argv[] = {"tund-cli", NULL};
+    CHECK(parse_quiet(1, argv, &cfg) == CLI_OK);
+    CHECK(cfg.mode == MODE_AUTO);
+    CHECK(!cfg.tui_mode);
+}
+
 int main(void) {
+    test_no_arguments_selects_auto_mode();
     test_server_arguments();
     test_client_arguments_with_default_name();
     test_key_file_trims_line_end();

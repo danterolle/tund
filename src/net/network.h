@@ -9,6 +9,7 @@
 #define NET_RECV_AUTH_FAILED -2
 
 socket_t net_create_socket(uint16_t bind_port);
+socket_t net_create_bound_socket(uint32_t bind_ip, uint16_t bind_port, bool reuse);
 int net_send(socket_t sockfd, uint8_t *buf, int len, const struct sockaddr_in *dest);
 int net_recv(socket_t sockfd, uint8_t *buf, int bufsize, struct sockaddr_in *from);
 int net_resolve(const char *host, uint16_t port, struct sockaddr_in *out);

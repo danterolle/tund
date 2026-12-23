@@ -1,3 +1,4 @@
+#include "auto.h"
 #include "cli.h"
 #include "events.h"
 #include "log.h"
@@ -48,7 +49,15 @@ int main(int argc, char *argv[]) {
     app_setup_signals();
     app_setup_stdin_control();
 
-    if (cfg.mode == MODE_SERVER) {
+    if (cfg.mode == MODE_AUTO) {
+        if (auto_run() < 0) {
+            LOG_ERROR("Failed to start. Is TunD already running?");
+#ifdef _WIN32
+            platform_sleep(15); /* a double-clicked window would close before it can be read */
+#endif
+            return 1;
+        }
+    } else if (cfg.mode == MODE_SERVER) {
         if (server_init(&g_server, &cfg) < 0) {
             LOG_ERROR("Failed to initialize server");
             tund_wipe_secret(g_crypto_key, sizeof(g_crypto_key));

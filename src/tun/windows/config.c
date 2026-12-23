@@ -118,6 +118,25 @@ static bool wait_for_mtu(const tun_device_t *dev, int mtu) {
     return false;
 }
 
+/* Windows sends broadcast and multicast only through the adapter with the lowest metric. */
+static void windows_prefer_adapter(const tun_device_t *dev) {
+    if (!dev->has_luid) return;
+    MIB_IPINTERFACE_ROW row;
+    InitializeIpInterfaceEntry(&row);
+    row.Family = AF_INET;
+    row.InterfaceLuid = dev->luid;
+    NETIO_STATUS status = GetIpInterfaceEntry(&row);
+    if (status == NO_ERROR) {
+        row.SitePrefixLength = 0; /* required for IPv4 by SetIpInterfaceEntry */
+        row.UseAutomaticMetric = FALSE;
+        row.Metric = 1;
+        status = SetIpInterfaceEntry(&row);
+    }
+    if (status != NO_ERROR)
+        LOG_WARN("Cannot set the metric of %s (error %lu). Some games may not find each other.",
+                 dev->ifname, status);
+}
+
 int tun_set_ip(tun_device_t *dev, uint32_t ip, uint32_t netmask) {
     char buf[2048], ip_s[32], mask_s[32], net_s[32];
     struct in_addr ip_a = {.s_addr = ip};
@@ -147,6 +166,7 @@ int tun_set_ip(tun_device_t *dev, uint32_t ip, uint32_t netmask) {
         return -1;
     }
 
+    windows_prefer_adapter(dev);
     LOG_INFO("Configured %s: %s/%s", dev->ifname, ip_s, mask_s);
     return 0;
 }

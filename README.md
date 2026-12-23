@@ -80,6 +80,18 @@ The Flutter GUI is different: I do not know Flutter well. It exists because it w
 
 ## Quick start
 
+### With Tailscale
+
+Run it on every PC, then use the game's LAN mode. No server, key or addresses:
+
+```bash
+sudo ./tund-cli
+```
+
+On Windows, double-click `tund-cli.exe`. See [Usage](docs/USAGE.md#play-over-tailscale).
+
+### With your own server
+
 On the machine that should host the virtual LAN:
 
 ```bash
@@ -114,13 +126,12 @@ Pre-built binaries are available on the [releases page](https://github.com/dante
 
 ## Game compatibility
 
-TunD transports IPv4 traffic, including the IPv4 subnet broadcast address. It is suitable for direct-IP games and games such as Artemis that use ordinary IPv4 networking.
+TunD transports IPv4 traffic, including broadcast (`10.9.0.255` and `255.255.255.255`) and multicast. It is suitable for direct-IP games and games such as Artemis that use ordinary IPv4 networking.
 
 It is not an Ethernet bridge. Games may need direct IP entry when they require unsupported discovery. Some of those games may not work.
 
 - Layer-2 discovery
 - IPv6
-- multicast discovery
 
 Traffic is encrypted in transit between each endpoint and the TunD server. The server still decrypts packets to route them, so TunD is not end-to-end encrypted against the host.
 

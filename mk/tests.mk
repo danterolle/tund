@@ -23,7 +23,8 @@ TEST_NAMES := \
 	server_data \
 	server_handlers \
 	client_peers \
-	client_handlers
+	client_handlers \
+	auto
 
 test_protocol_SRCS := tests/protocol/test_protocol.c $(PROTO_SRC)
 test_protocol_LIBS := $(SITEST_LIB)
@@ -34,6 +35,8 @@ test_cli_SRCS := tests/app/test_cli.c src/app/cli.c
 test_cli_LIBS := $(SITEST_LIB)
 test_cli_SAN_LIBS := $(SAN_SITEST_LIB)
 test_cli_DEPS := src/app/cli.h src/app/log.h $(SITEST_HDR)
+
+test_auto_SRCS := tests/auto/test_tailscale.c src/core/auto/tailscale.c
 
 test_server_peers_SRCS := tests/server/test_peers.c src/core/server/peers.c src/core/server/peer_list.c
 test_server_data_SRCS := tests/server/test_data.c src/core/server/data.c src/core/server/peers.c

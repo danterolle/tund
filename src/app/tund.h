@@ -154,6 +154,7 @@ typedef struct {
 typedef enum {
     MODE_SERVER,
     MODE_CLIENT,
+    MODE_AUTO,
 } tund_mode_t;
 
 typedef struct {

@@ -28,29 +28,31 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define TUND_MAGIC                      0xA9
-#define TUND_PROTOCOL_VERSION           5
-#define TUND_PORT                       9909
-#define TUND_SEQUENCE_SIZE              8
-#define TUND_NONCE_SIZE                 24
-#define TUND_AUTH_TAG_SIZE              16
-#define TUND_KEY_SIZE                   32
-#define TUND_SESSION_SIZE               8
-#define TUND_SESSION_OFFSET             5
-#define TUND_SEQUENCE_OFFSET            (TUND_SESSION_OFFSET + TUND_SESSION_SIZE)
-#define TUND_NONCE_OFFSET               (TUND_SEQUENCE_OFFSET + TUND_SEQUENCE_SIZE)
-#define TUND_HDR_SIZE                   (TUND_NONCE_OFFSET + TUND_NONCE_SIZE)
-#define TUND_MAX_PLAINTEXT              1600 /* MTU 1500 + some headroom */
-#define TUND_MAX_PAYLOAD                (TUND_MAX_PLAINTEXT + TUND_AUTH_TAG_SIZE)
-#define TUND_MAX_PKT                    (TUND_HDR_SIZE + TUND_MAX_PAYLOAD)
-#define TUND_NAME_LEN                   32
-#define TUND_MAX_PEERS                  253 /* 10.9.0.2 .. 10.9.0.254 */
-#define TUND_PEER_ENTRY_SIZE            (4 + TUND_NAME_LEN + 1)
-#define TUND_TUN_MTU                    1400 /* Leave room for UDP encapsulation */
+#define TUND_MAGIC            0xA9
+#define TUND_PROTOCOL_VERSION 5
+#define TUND_PORT             9909
+#define TUND_SEQUENCE_SIZE    8
+#define TUND_NONCE_SIZE       24
+#define TUND_AUTH_TAG_SIZE    16
+#define TUND_KEY_SIZE         32
+#define TUND_SESSION_SIZE     8
+#define TUND_SESSION_OFFSET   5
+#define TUND_SEQUENCE_OFFSET  (TUND_SESSION_OFFSET + TUND_SESSION_SIZE)
+#define TUND_NONCE_OFFSET     (TUND_SEQUENCE_OFFSET + TUND_SEQUENCE_SIZE)
+#define TUND_HDR_SIZE         (TUND_NONCE_OFFSET + TUND_NONCE_SIZE)
+#define TUND_MAX_PLAINTEXT    1600 /* MTU 1500 + some headroom */
+#define TUND_MAX_PAYLOAD      (TUND_MAX_PLAINTEXT + TUND_AUTH_TAG_SIZE)
+#define TUND_MAX_PKT          (TUND_HDR_SIZE + TUND_MAX_PAYLOAD)
+#define TUND_NAME_LEN         32
+#define TUND_MAX_PEERS        253 /* 10.9.0.2 .. 10.9.0.254 */
+#define TUND_PEER_ENTRY_SIZE  (4 + TUND_NAME_LEN + 1)
+/* 1280 (Tailscale's MTU) - 28 (IPv4 + UDP) - 45 (header) - 16 (tag) = 1191. */
+#define TUND_TUN_MTU 1190
+/* Fixed by protocol 5: changing it breaks peer lists with other builds. */
+#define TUND_PEER_LIST_PAGE_SIZE        1400
 #define TUND_PEER_LIST_PAGE_HEADER_SIZE 10
-/* Keep peer-list datagrams within the tunneled-packet plaintext budget. */
 #define TUND_PEER_LIST_PAGE_ENTRIES                                                                \
-    ((TUND_TUN_MTU - TUND_PEER_LIST_PAGE_HEADER_SIZE) / TUND_PEER_ENTRY_SIZE)
+    ((TUND_PEER_LIST_PAGE_SIZE - TUND_PEER_LIST_PAGE_HEADER_SIZE) / TUND_PEER_ENTRY_SIZE)
 #define TUND_PEER_LIST_MAX_PAGES                                                                   \
     ((TUND_MAX_PEERS + TUND_PEER_LIST_PAGE_ENTRIES - 1) / TUND_PEER_LIST_PAGE_ENTRIES)
 
@@ -66,6 +68,7 @@
 #define TUND_IPV4_LENGTH_MISMATCH -5
 #define TUND_IPV4_BAD_SRC         -6
 #define TUND_IPV4_BAD_DST         -7
+#define TUND_IPV4_VPN_LOOP        -8
 
 /* Virtual subnet: 10.9.0.0/24 */
 #define TUND_SUBNET    0x0A090000 /* 10.9.0.0 in host byte order */
@@ -150,7 +153,13 @@ int proto_build_peer_leave(uint8_t *buf, uint32_t virt_ip);
 
 uint32_t proto_get_dst_ip(const uint8_t *ip_pkt, uint16_t len);
 uint32_t proto_get_src_ip(const uint8_t *ip_pkt, uint16_t len);
+/* True for 10.9.0.255, 255.255.255.255 and multicast. Address in network byte order. */
+bool proto_is_group_ip(uint32_t ip);
 int proto_validate_ipv4_packet(const uint8_t *ip_pkt, uint16_t len);
+/* The same checks for another virtual subnet. Subnet and netmask in host byte order. */
+bool proto_is_group_ip_in_subnet(uint32_t ip, uint32_t subnet, uint32_t netmask);
+int proto_validate_ipv4_in_subnet(const uint8_t *ip_pkt, uint16_t len, uint32_t subnet,
+                                  uint32_t netmask);
 const char *proto_ipv4_validation_error(int code);
 
 #endif /* TUND_PROTOCOL_H */

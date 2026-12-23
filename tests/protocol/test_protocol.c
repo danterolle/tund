@@ -274,6 +274,16 @@ static void test_peer_entry_wire_helpers(void) {
     CHECK(!proto_read_peer_entry(payload, TUND_PEER_ENTRY_SIZE, 1, &got_ip, got_name, &got_online));
 }
 
+static void test_ipv4_header(uint8_t *pkt, uint16_t len, uint32_t dst) {
+    uint32_t src = htonl(TUND_IP_START);
+    uint16_t total = htons(len);
+    memset(pkt, 0, len);
+    pkt[0] = 0x45;
+    memcpy(pkt + 2, &total, sizeof(total));
+    memcpy(pkt + 12, &src, sizeof(src));
+    memcpy(pkt + 16, &dst, sizeof(dst));
+}
+
 static void test_ipv4_validation(void) {
     uint8_t ip_pkt[24];
     uint32_t src = htonl(0x0A090002);
@@ -328,6 +338,42 @@ static void test_ipv4_validation(void) {
     CHECK(proto_validate_ipv4_packet(ip_pkt, 24) == TUND_IPV4_OK);
 }
 
+static void test_group_destinations_are_valid(void) {
+    uint8_t pkt[20];
+    test_ipv4_header(pkt, sizeof(pkt), 0xFFFFFFFFU);
+    CHECK(proto_validate_ipv4_packet(pkt, sizeof(pkt)) == TUND_IPV4_OK);
+    CHECK(proto_is_group_ip(0xFFFFFFFFU));
+    CHECK(proto_is_group_ip(htonl(TUND_SUBNET | ~TUND_NETMASK)));
+    CHECK(!proto_is_group_ip(htonl(TUND_IP_START)));
+
+    uint32_t multicast = htonl(0xEFFFFFFAU);
+    test_ipv4_header(pkt, sizeof(pkt), multicast);
+    CHECK(proto_validate_ipv4_packet(pkt, sizeof(pkt)) == TUND_IPV4_OK);
+    CHECK(proto_is_group_ip(multicast));
+    CHECK(!proto_is_group_ip(htonl(0xDFFFFFFFU)));
+    CHECK(!proto_is_group_ip(htonl(0xF0000000U)));
+}
+
+static void test_tailscale_discovery_is_dropped(void) {
+    static const uint8_t magic[] = {0x54, 0x53, 0xF0, 0x9F, 0x92, 0xAC};
+    uint8_t pkt[20 + 8 + sizeof(magic)];
+    test_ipv4_header(pkt, sizeof(pkt), htonl(TUND_SERVER_IP));
+    pkt[9] = 17;
+    memcpy(pkt + 28, magic, sizeof(magic));
+    CHECK(proto_validate_ipv4_packet(pkt, sizeof(pkt)) == TUND_IPV4_VPN_LOOP);
+
+    pkt[28] = 'x';
+    CHECK(proto_validate_ipv4_packet(pkt, sizeof(pkt)) == TUND_IPV4_OK);
+    pkt[28] = magic[0];
+    pkt[9] = 6;
+    CHECK(proto_validate_ipv4_packet(pkt, sizeof(pkt)) == TUND_IPV4_OK);
+}
+
+static void test_wire_compatibility(void) {
+    CHECK(TUND_PEER_LIST_PAGE_ENTRIES == 37);
+    CHECK(TUND_TUN_MTU + TUND_HDR_SIZE + TUND_AUTH_TAG_SIZE + 28 <= 1280);
+}
+
 static void test_replay_window(void) {
     proto_replay_window_t replay;
     proto_replay_reset(&replay);
@@ -353,6 +399,9 @@ int main(void) {
     test_dst_ip();
     test_peer_entry_wire_helpers();
     test_ipv4_validation();
+    test_group_destinations_are_valid();
+    test_tailscale_discovery_is_dropped();
+    test_wire_compatibility();
     test_replay_window();
 
     return sitest_finish("protocol tests");

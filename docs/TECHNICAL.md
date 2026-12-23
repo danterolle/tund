@@ -10,7 +10,7 @@ TunD is deliberately not:
 - a general-purpose privacy VPN
 - a replacement for a production VPN
 
-It does not transport Ethernet frames, IPv6 or arbitrary multicast discovery.
+It does not transport Ethernet frames or IPv6.
 
 ## Components
 
@@ -30,15 +30,28 @@ It does not transport Ethernet frames, IPv6 or arbitrary multicast discovery.
 | `third_party/monocypher/` | Vendored Monocypher source used for authenticated encryption. |
 | [`gui/`](../gui/README.md) | Optional Flutter desktop launcher that starts `tund-cli` without reimplementing the tunnel. |
 
+## Auto mode
+
+Without arguments, TunD runs as a companion to Tailscale (`src/core/auto/`):
+
+- `tailscale status` supplies this PC's address and the other online PCs. Phones are skipped.
+- `100.64.0.0/10` maps one to one onto `10.64.0.0/10`, so `100.64.1.2` becomes `10.64.1.2`. Addresses cannot clash and need no server.
+- PCs greet each other over UDP 9909 every 3 seconds. Packets then go directly between them, and broadcast and multicast go to everyone who answered.
+- TunD listens on the Tailscale address only and adds no encryption of its own. Tailscale already encrypts and authenticates the traffic. A packet is dropped if its virtual source does not match its Tailscale sender.
+- Tailscale discovery messages are dropped so that Tailscale never routes itself through TunD.
+
+The sections below describe the server and client modes.
+
 ## Virtual network
 
 The virtual network is fixed to `10.9.0.0/24`.
 
 - `10.9.0.1`: hub server
 - `10.9.0.2`–`10.9.0.254`: clients, assigned sequentially from the first free address
-- `10.9.0.255`: IPv4 broadcast
+- `10.9.0.255` and `255.255.255.255`: IPv4 broadcast
+- `224.0.0.0/4`: multicast, relayed to everyone like a broadcast
 
-Each endpoint sets the TUN MTU to 1400 bytes. The lower-than-Ethernet MTU reserves space for UDP encapsulation and limits normal fragmentation.
+Each endpoint sets the TUN MTU to 1190 bytes, so a full TunD datagram fits in the 1280-byte MTU used by Tailscale.
 
 ## Start-up sequence
 
@@ -107,7 +120,7 @@ address, clears stale peer state and resumes traffic without restarting the proc
 
 ## Packet forwarding
 
-TunD validates tunneled packets before forwarding them. DATA payloads must be complete IPv4 packets, have a consistent IPv4 header length and total length, use a TunD subnet source address, and target either the TunD subnet or the TunD subnet broadcast address.
+TunD validates tunneled packets before forwarding them. DATA payloads must be complete IPv4 packets, have a consistent IPv4 header length and total length, use a TunD subnet source address, and target either the TunD subnet or a broadcast or multicast address. Tailscale discovery messages are dropped so that Tailscale never routes itself through TunD.
 
 ### Client → server
 
@@ -118,7 +131,7 @@ The client TUN thread reads an IPv4 packet. It wraps the packet as `MSG_DATA`, s
 The hub reads the destination IPv4 address at offset 16 of the IP header:
 
 - traffic for `10.9.0.1` is written to the server TUN;
-- traffic for `10.9.0.255` is relayed to every peer except the sender and to the server TUN;
+- traffic for `10.9.0.255`, `255.255.255.255` or multicast is relayed to every peer except the sender and to the server TUN;
 - traffic for an assigned client address is relayed to that endpoint.
 
 Clients accept traffic only when its UDP source address equals the configured server address. This prevents arbitrary local UDP packets from being injected into the virtual interface.

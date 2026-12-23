@@ -23,11 +23,13 @@ static void print_usage(const char *prog, bool show_desc) {
                         "\n");
     fprintf(stderr,
             "Usage:\n"
+            "  %s                   Play LAN games with every PC on your Tailscale network\n"
             "  %s server (-k <key>|--key-file <path>|--key-stdin) [-p port] [-v]\n"
             "  %s client -s <server_ip> (-k <key>|--key-file <path>|--key-stdin) [-p port] [-n "
             "name] [-v]\n"
             "\n"
             "Modes:\n"
+            "  auto     Use Tailscale, no server or key needed (default)\n"
             "  server   Run as hub server (requires public IP)\n"
             "  client   Connect to a server\n"
             "\n"
@@ -51,7 +53,7 @@ static void print_usage(const char *prog, bool show_desc) {
             "\n"
             "Note: Requires root/sudo for TUN interface creation.\n"
             "\n",
-            prog, prog, TUND_PORT, prog, prog, prog, prog);
+            prog, prog, prog, TUND_PORT, prog, prog, prog, prog);
 }
 
 static cli_result_t parse_mode(const char *prog, const char *mode, config_t *cfg) {
@@ -59,6 +61,8 @@ static cli_result_t parse_mode(const char *prog, const char *mode, config_t *cfg
         cfg->mode = MODE_SERVER;
     } else if (strcmp(mode, "client") == 0) {
         cfg->mode = MODE_CLIENT;
+    } else if (strcmp(mode, "auto") == 0) {
+        cfg->mode = MODE_AUTO;
     } else if (strcmp(mode, "-h") == 0 || strcmp(mode, "--help") == 0) {
         print_usage(prog, true);
         return CLI_EXIT_OK;
@@ -186,8 +190,9 @@ cli_result_t cli_parse(int argc, char *argv[], config_t *cfg) {
     cfg->tui_mode = true;
 
     if (argc < 2) {
-        print_usage(argv[0], false);
-        return CLI_EXIT_ERROR;
+        cfg->mode = MODE_AUTO;
+        cfg->tui_mode = false;
+        return CLI_OK;
     }
 
     cli_result_t result = parse_mode(argv[0], argv[1], cfg);
@@ -266,5 +271,9 @@ cli_result_t cli_parse(int argc, char *argv[], config_t *cfg) {
         }
     }
 
+    if (cfg->mode == MODE_AUTO) {
+        cfg->tui_mode = false;
+        return CLI_OK;
+    }
     return validate_config(argv[0], cfg);
 }

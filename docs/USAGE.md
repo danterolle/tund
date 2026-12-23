@@ -80,6 +80,21 @@ Options:
 -v, --verbose        Debug logging
 ```
 
+## Play over Tailscale
+
+Start TunD without arguments on every PC, then use the game's LAN mode:
+
+```bash
+sudo ./tund-cli
+```
+
+On Windows, double-click `tund-cli.exe`. There is no server, key or address to enter. TunD finds the other PCs on your tailnet that run it and lists them as they join.
+
+- Every PC needs Tailscale connected and this version of TunD.
+- Your Tailscale access rules must allow UDP 9909 between the PCs.
+- If a game asks for a network, choose the `10.64.x.x` to `10.127.x.x` address.
+- On Linux, turn off any Tailscale exit node, because it can capture `10.64.0.0/10`.
+
 ## Example
 
 ```bash
